@@ -1,5 +1,6 @@
 package com.gerenciador.medico.model;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import com.gerenciador.medico.exception.RegraDeNegocioException;
@@ -78,6 +79,13 @@ public class Agendamento {
         }
         status = StatusAgendamento.CANCELADO;
         motivoCancelamento = motivo;
+    }
+        public void registrarRealizacao() {
+        exigirAtivo("registrar consulta em");
+        if (dataHora.toLocalDate().isAfter(LocalDate.now())) {
+            throw new RegraDeNegocioException("A consulta só pode ser registrada a partir do dia do agendamento");
+        }
+        status = StatusAgendamento.REALIZADO;
     }
 
     public void registrarFalta() {
