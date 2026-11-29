@@ -1,0 +1,125 @@
+package com.gerenciador.medico.service;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.gerenciador.medico.dto.PacienteRequest;
+import com.gerenciador.medico.dto.PacienteResponse;
+import com.gerenciador.medico.exception.RecursoNaoEncontradoException;
+import com.gerenciador.medico.exception.RegraDeNegocioException;
+import com.gerenciador.medico.model.Convenio;
+import com.gerenciador.medico.model.Paciente;
+import com.gerenciador.medico.repository.ConvenioRepository;
+import com.gerenciador.medico.repository.PacienteRepository;
+
+@Service
+public class PacienteService {
+
+    private final PacienteRepository repository;
+    private final ConvenioRepository convenioRepository;
+
+    public PacienteService(PacienteRepository repository, ConvenioRepository convenioRepository) {
+        this.repository = repository;
+        this.convenioRepository = convenioRepository;
+    }
+
+    @Transactional
+    public PacienteResponse criar(PacienteRequest request) {
+        String cpf = somenteDigitos(request.cpf());
+        if (repository.existsByCpf(cpf)) {
+            throw new RegraDeNegocioException("Já existe um paciente com o CPF " + cpf);
+        }
+
+        Paciente paciente = new Paciente(
+                request.nome().trim(),
+                cpf,
+                request.dataNascimento(),
+                normalizarEmail(request.email()),
+                request.telefone()
+        );
+        aplicarConvenio(paciente, request);
+
+        return PacienteResponse.de(repository.save(paciente));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<PacienteResponse> listar(String nome, Pageable pageable) {
+        Page<Paciente> pagina = (nome == null || nome.isBlank())
+                ? repository.findAll(pageable)
+                : repository.findByNomeContainingIgnoreCase(nome.trim(), pageable);
+
+        return pagina.map(PacienteResponse::de);
+    }
+
+    @Transactional(readOnly = true)
+    public PacienteResponse buscarPorId(Long id) {
+        return PacienteResponse.de(buscarEntidade(id));
+    }
+
+    @Transactional
+    public PacienteResponse atualizar(Long id, PacienteRequest request) {
+        Paciente paciente = buscarEntidade(id);
+
+        String cpf = somenteDigitos(request.cpf());
+        if (repository.existsByCpfAndIdNot(cpf, id)) {
+            throw new RegraDeNegocioException("Já existe um paciente com o CPF " + cpf);
+        }
+
+        paciente.setNome(request.nome().trim());
+        paciente.setCpf(cpf);
+        paciente.setDataNascimento(request.dataNascimento());
+        paciente.setEmail(normalizarEmail(request.email()));
+        paciente.setTelefone(request.telefone());
+        aplicarConvenio(paciente, request);
+
+        return PacienteResponse.de(paciente);
+    }
+
+    @Transactional
+    public void inativar(Long id) {
+        buscarEntidade(id).setAtivo(false);
+    }
+
+    @Transactional
+    public void ativar(Long id) {
+        buscarEntidade(id).setAtivo(true);
+    }
+
+    private void aplicarConvenio(Paciente paciente, PacienteRequest request) {
+        if (request.convenioId() == null) {
+            paciente.tornarParticular();
+            return;
+        }
+        if (request.numeroCarteirinha() == null || request.numeroCarteirinha().isBlank()) {
+            throw new RegraDeNegocioException("Informe o número da carteirinha do convênio");
+        }
+
+        Convenio convenio = convenioRepository.findById(request.convenioId())
+                .orElseThrow(() -> new RecursoNaoEncontradoException(
+                        "Convênio não encontrado: " + request.convenioId()));
+
+        if (!convenio.estaVigente()) {
+            throw new RegraDeNegocioException("O convênio " + convenio.getNome() + " não está vigente");
+        }
+
+        paciente.vincularConvenio(convenio, request.numeroCarteirinha().trim());
+    }
+
+    private Paciente buscarEntidade(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Paciente não encontrado: " + id));
+    }
+
+    private String somenteDigitos(String valor) {
+        return valor.replaceAll("\\D", "");
+    }
+
+    private String normalizarEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        return email.trim().toLowerCase();
+    }
+}
