@@ -1,6 +1,6 @@
 # Gerenciador Médico
 
-API REST para a gestão de uma clínica médica: especialidades, médicos, convênios, pacientes, agendamentos e consultas. Exames e prontuários estão em desenvolvimento.
+API REST para a gestão de uma clínica médica: especialidades, médicos, convênios, pacientes, agendamentos, consultas e exames. Prontuários estão em desenvolvimento.
 
 ## Status dos módulos
 
@@ -12,8 +12,8 @@ API REST para a gestão de uma clínica médica: especialidades, médicos, conv�
 | Pacientes | ✅ Pronto |
 | Agendamentos | ✅ Pronto |
 | Consultas | ✅ Pronto |
-| Exames | 🚧 Próxima etapa |
-| Prontuários | 🚧 Planejado |
+| Exames | ✅ Pronto |
+| Prontuários | 🚧 Próxima etapa |
 
 ## Tecnologias
 
@@ -115,12 +115,13 @@ Quem cria e altera as tabelas é o **Flyway**. O Hibernate apenas confere se as 
 | V4 | `paciente` |
 | V5 | `agendamento` |
 | V6 | `consulta` |
+| V7 | `exame` |
 
 Regras para o time:
 
 1. Toda mudança de estrutura vira uma **nova** migration, com o nome `V<número>__descricao.sql`. São **dois** underscores; com um só, o Flyway ignora o arquivo.
 2. **Nunca edite uma migration que já rodou** no banco compartilhado. Para corrigir algo, crie uma migration nova.
-3. Combine o número da próxima versão antes de criá-la, para evitar duas `V7`.
+3. Combine o número da próxima versão antes de criá-la, para evitar duas `V8`.
 4. Rode `.\mvnw.cmd test` antes de subir a API. Os testes executam as migrations e pegam erros de SQL.
 
 ## Endpoints
@@ -242,6 +243,28 @@ Regras:
 - A queixa principal e o diagnóstico são obrigatórios.
 - Não existe `PUT` nem `DELETE`: o registro clínico é um documento legal e não pode ser alterado nem apagado.
 
+### Exames: `/api/exames`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `POST` | `/api/exames` | Solicita um exame dentro de uma consulta |
+| `GET` | `/api/exames?pacienteId=&consultaId=&status=` | Lista paginada, mais recentes primeiro |
+| `GET` | `/api/exames/{id}` | Busca por id |
+| `PATCH` | `/api/exames/{id}/resultado` | Registra o resultado (corpo: `resultado`, `dataRealizacao`) |
+| `PATCH` | `/api/exames/{id}/cancelar` | Cancela o exame (corpo: `motivo`) |
+
+Regras:
+
+- Todo exame pertence a uma consulta. O paciente e o médico solicitante vêm dela.
+- O mesmo exame não pode ser pedido duas vezes na mesma consulta enquanto aguarda resultado.
+- Só exames `SOLICITADO` podem receber resultado ou ser cancelados.
+- A data de realização não pode estar no futuro nem ser anterior à data da solicitação.
+
+```
+SOLICITADO ──registrar resultado──▶ REALIZADO
+     └──────────cancelar──────────▶ CANCELADO
+```
+
 ## Exemplo de uso
 
 Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos que a API devolver.
@@ -265,6 +288,12 @@ Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos qu
 { "agendamentoId": 1, "queixaPrincipal": "Dor no peito ao fazer esforço",
   "diagnostico": "Suspeita de angina estável", "prescricao": "AAS 100mg 1x ao dia",
   "observacoes": "Retorno em 30 dias" }
+
+// 6. POST /api/exames
+{ "consultaId": 1, "nome": "Eletrocardiograma", "observacao": "Urgente" }
+
+// 7. PATCH /api/exames/1/resultado
+{ "resultado": "Ritmo sinusal, sem alterações", "dataRealizacao": "2026-12-02" }
 ```
 
 ## Respostas de erro
@@ -301,11 +330,11 @@ Para valores de tipo errado, o campo `errors` explica o formato esperado:
 
 ## Roadmap
 
-- [ ] **Exames:** solicitados durante a consulta, com status e registro de resultado
+- [x] **Exames:** solicitados durante a consulta, com status e registro de resultado
 - [ ] **Prontuários:** dados clínicos do paciente (alergias, tipo sanguíneo...) e histórico de consultas e exames
 - [x] Tratamento de erros: ordenação inválida (`?sort=`) e parâmetros inválidos na URL
 - [x] Bloquear a inativação de médico ou paciente com agendamentos futuros
-- [ ] Testes de integração para todos os módulos (hoje cobrem Especialidades, tratamento de erros e inativação)
+- [ ] Testes de integração para todos os módulos (hoje cobrem Especialidades, Exames, tratamento de erros e inativação)
 - [ ] Autenticação e autorização (Spring Security + JWT)
 
 ## Licença
