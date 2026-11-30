@@ -21,6 +21,12 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
     boolean existsByPacienteIdAndDataHoraAndStatusIn(
             Long pacienteId, LocalDateTime dataHora, Collection<StatusAgendamento> status);
 
+    long countByMedicoIdAndStatusInAndDataHoraAfter(
+            Long medicoId, Collection<StatusAgendamento> status, LocalDateTime dataHora);
+
+    long countByPacienteIdAndStatusInAndDataHoraAfter(
+            Long pacienteId, Collection<StatusAgendamento> status, LocalDateTime dataHora);
+
     @EntityGraph(attributePaths = { "paciente", "medico", "medico.especialidade" })
     @Query("""
             select a from Agendamento a

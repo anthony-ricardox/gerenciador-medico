@@ -6,8 +6,13 @@ import com.gerenciador.medico.exception.RecursoNaoEncontradoException;
 import com.gerenciador.medico.exception.RegraDeNegocioException;
 import com.gerenciador.medico.model.Especialidade;
 import com.gerenciador.medico.model.Medico;
+import com.gerenciador.medico.model.StatusAgendamento;
+import com.gerenciador.medico.repository.AgendamentoRepository;
 import com.gerenciador.medico.repository.EspecialidadeRepository;
 import com.gerenciador.medico.repository.MedicoRepository;
+
+import java.time.LocalDateTime;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -18,11 +23,14 @@ public class MedicoService {
 
     private final MedicoRepository repository;
     private final EspecialidadeRepository especialidadeRepository;
+    private final AgendamentoRepository agendamentoRepository;
 
     public MedicoService(MedicoRepository repository,
-                         EspecialidadeRepository especialidadeRepository) {
+                         EspecialidadeRepository especialidadeRepository,
+                         AgendamentoRepository agendamentoRepository) {
         this.repository = repository;
         this.especialidadeRepository = especialidadeRepository;
+        this.agendamentoRepository = agendamentoRepository;
     }
 
     @Transactional
@@ -93,7 +101,14 @@ public class MedicoService {
 
     @Transactional
     public void inativar(Long id) {
-        buscarEntidade(id).setAtivo(false);
+        Medico medico = buscarEntidade(id);
+        long agendamentosFuturos = agendamentoRepository.countByMedicoIdAndStatusInAndDataHoraAfter(
+                id, StatusAgendamento.ATIVOS, LocalDateTime.now());
+        if (agendamentosFuturos > 0) {
+            throw new RegraDeNegocioException("Não é possível inativar o médico " + medico.getNome()
+                    + ": existem " + agendamentosFuturos + " agendamento(s) futuro(s). Cancele-os antes.");
+        }
+        medico.setAtivo(false);
     }
 
     @Transactional

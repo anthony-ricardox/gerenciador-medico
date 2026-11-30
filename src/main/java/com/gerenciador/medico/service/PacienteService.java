@@ -1,5 +1,7 @@
 package com.gerenciador.medico.service;
 
+import java.time.LocalDateTime;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,8 @@ import com.gerenciador.medico.exception.RecursoNaoEncontradoException;
 import com.gerenciador.medico.exception.RegraDeNegocioException;
 import com.gerenciador.medico.model.Convenio;
 import com.gerenciador.medico.model.Paciente;
+import com.gerenciador.medico.model.StatusAgendamento;
+import com.gerenciador.medico.repository.AgendamentoRepository;
 import com.gerenciador.medico.repository.ConvenioRepository;
 import com.gerenciador.medico.repository.PacienteRepository;
 
@@ -19,10 +23,13 @@ public class PacienteService {
 
     private final PacienteRepository repository;
     private final ConvenioRepository convenioRepository;
+    private final AgendamentoRepository agendamentoRepository;
 
-    public PacienteService(PacienteRepository repository, ConvenioRepository convenioRepository) {
+    public PacienteService(PacienteRepository repository, ConvenioRepository convenioRepository,
+                           AgendamentoRepository agendamentoRepository) {
         this.repository = repository;
         this.convenioRepository = convenioRepository;
+        this.agendamentoRepository = agendamentoRepository;
     }
 
     @Transactional
@@ -79,7 +86,14 @@ public class PacienteService {
 
     @Transactional
     public void inativar(Long id) {
-        buscarEntidade(id).setAtivo(false);
+        Paciente paciente = buscarEntidade(id);
+        long agendamentosFuturos = agendamentoRepository.countByPacienteIdAndStatusInAndDataHoraAfter(
+                id, StatusAgendamento.ATIVOS, LocalDateTime.now());
+        if (agendamentosFuturos > 0) {
+            throw new RegraDeNegocioException("Não é possível inativar o paciente " + paciente.getNome()
+                    + ": existem " + agendamentosFuturos + " agendamento(s) futuro(s). Cancele-os antes.");
+        }
+        paciente.setAtivo(false);
     }
 
     @Transactional
