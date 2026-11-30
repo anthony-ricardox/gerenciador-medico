@@ -1,31 +1,313 @@
-# gerenciador-medico
+# Gerenciador Médico
 
-## Executar localmente
+API REST para a gestão de uma clínica médica: especialidades, médicos, convênios, pacientes, agendamentos e consultas. Exames e prontuários estão em desenvolvimento.
 
-A aplicação usa MySQL. Crie o banco `gerenciador_medico`, configure as variáveis de ambiente e execute:
+## Status dos módulos
+
+| Módulo | Status |
+|---|---|
+| Especialidades | ✅ Pronto |
+| Médicos | ✅ Pronto |
+| Convênios | ✅ Pronto |
+| Pacientes | ✅ Pronto |
+| Agendamentos | ✅ Pronto |
+| Consultas | ✅ Pronto |
+| Exames | 🚧 Próxima etapa |
+| Prontuários | 🚧 Planejado |
+
+## Tecnologias
+
+- **Java 21** e **Spring Boot 3.5** (Web, Data JPA, Validation)
+- **MySQL 8**, com as tabelas criadas e versionadas pelo **Flyway**
+- **springdoc-openapi** (Swagger UI) para documentar e testar a API
+- **JUnit 5, MockMvc e H2** nos testes
+- **Maven Wrapper**: não é preciso instalar o Maven
+
+## Como rodar
+
+**Pré-requisitos:** JDK 21 ou superior e acesso a um banco MySQL 8.
+
+**1. Clone o repositório**
+
+```bash
+git clone https://github.com/anthony-ricardox/gerenciador-medico.git
+cd gerenciador-medico
+```
+
+**2. Crie o arquivo `.env`** a partir do modelo:
 
 ```powershell
-$env:DB_URL="jdbc:mysql://localhost:3306/gerenciador_medico"
-$env:DB_USERNAME="seu_usuario"
-$env:DB_PASSWORD="sua_senha"
+# Windows (PowerShell)
+Copy-Item .env.example .env
+```
+
+```bash
+# Linux / macOS
+cp .env.example .env
+```
+
+**3. Preencha o `.env`** com os dados do banco:
+
+```properties
+DB_URL=jdbc:mysql://HOST:PORTA/gerenciador_medico?sslMode=REQUIRED&serverTimezone=America/Sao_Paulo
+DB_USERNAME=
+DB_PASSWORD=
+```
+
+Antes de preencher, observe:
+
+- A URL precisa começar com `jdbc:mysql://`. A "Service URI" que o painel do provedor mostra (`mysql://usuario:senha@...`) **não funciona** aqui.
+- Use o host **principal** do banco. O host de réplica é só leitura, e nele o Flyway não consegue criar as tabelas.
+- O `.env` está no `.gitignore`. **Nunca faça commit dele.** Compartilhe as credenciais apenas por um canal privado.
+
+**4. Suba a API**
+
+```powershell
+# Windows
 .\mvnw.cmd spring-boot:run
 ```
 
-Os testes usam um banco H2 em memória e não precisam de um servidor MySQL.
+```bash
+# Linux / macOS
+./mvnw spring-boot:run
+```
 
-## API de especialidades
+Ao iniciar, o Flyway cria ou atualiza as tabelas automaticamente. A API fica disponível em:
 
-Os endpoints ficam disponíveis em `/api/especialidades`:
+- API: `http://localhost:8081`
+- Swagger: `http://localhost:8081/swagger-ui.html`
 
-| Método | Caminho | Resultado |
+Se aparecer `Port 8081 was already in use`, existe outra instância da API rodando. Encerre-a com `Ctrl + C` no terminal onde ela foi iniciada.
+
+## Testes
+
+```powershell
+.\mvnw.cmd test
+```
+
+Os testes usam um banco **H2 em memória** no modo MySQL, então não precisam de servidor de banco. Eles rodam **as mesmas migrations do Flyway** usadas em produção e validam o mapeamento das entidades (`ddl-auto=validate`). Um erro de SQL numa migration aparece nos testes antes de chegar ao banco compartilhado.
+
+## Estrutura do projeto
+
+```
+src/main/java/com/gerenciador/medico
+├── config/        configurações (serialização da paginação)
+├── controller/    endpoints REST
+├── dto/           records de entrada (Request) e de saída (Response)
+├── exception/     exceções de negócio e tratamento global de erros
+├── model/         entidades JPA e enums
+├── repository/    acesso a dados (Spring Data JPA)
+└── service/       regras de negócio e transações
+
+src/main/resources/db/migration   scripts do Flyway (V1__..., V2__...)
+src/test/resources                configuração dos testes (H2)
+```
+
+## Banco de dados e migrations
+
+Quem cria e altera as tabelas é o **Flyway**. O Hibernate apenas confere se as entidades batem com o banco.
+
+| Versão | Tabela criada |
+|---|---|
+| V1 | `especialidade` |
+| V2 | `medico` |
+| V3 | `convenio` |
+| V4 | `paciente` |
+| V5 | `agendamento` |
+| V6 | `consulta` |
+
+Regras para o time:
+
+1. Toda mudança de estrutura vira uma **nova** migration, com o nome `V<número>__descricao.sql`. São **dois** underscores; com um só, o Flyway ignora o arquivo.
+2. **Nunca edite uma migration que já rodou** no banco compartilhado. Para corrigir algo, crie uma migration nova.
+3. Combine o número da próxima versão antes de criá-la, para evitar duas `V7`.
+4. Rode `.\mvnw.cmd test` antes de subir a API. Os testes executam as migrations e pegam erros de SQL.
+
+## Endpoints
+
+Todas as rotas começam em `http://localhost:8081`.
+
+As listagens paginadas aceitam `page`, `size` e `sort`, por exemplo `?page=0&size=10&sort=nome,asc`. A resposta tem este formato:
+
+```json
+{
+  "content": [ ],
+  "page": { "size": 10, "number": 0, "totalElements": 0, "totalPages": 0 }
+}
+```
+
+### Especialidades: `/api/especialidades`
+
+| Método | Caminho | Descrição |
 |---|---|---|
-| `POST` | `/api/especialidades` | Cria uma especialidade (`201 Created`) |
-| `GET` | `/api/especialidades` | Lista especialidades em ordem alfabética |
-| `GET` | `/api/especialidades/{id}` | Busca uma especialidade |
-| `PUT` | `/api/especialidades/{id}` | Atualiza uma especialidade |
-| `DELETE` | `/api/especialidades/{id}` | Exclui uma especialidade (`204 No Content`) |
+| `POST` | `/api/especialidades` | Cria uma especialidade |
+| `GET` | `/api/especialidades` | Lista em ordem alfabética |
+| `GET` | `/api/especialidades/{id}` | Busca por id |
+| `PUT` | `/api/especialidades/{id}` | Atualiza |
+| `DELETE` | `/api/especialidades/{id}` | Exclui. Devolve `409` se houver médicos vinculados |
 
-O corpo de criação e atualização aceita `nome` (obrigatório, até 100 caracteres) e
-`descricao` (opcional, até 255 caracteres). Erros de validação retornam `400`,
-nomes duplicados retornam `409` e IDs inexistentes retornam `404`. A documentação
-OpenAPI está disponível em `/swagger-ui/index.html`.
+O nome é único e a comparação ignora maiúsculas e minúsculas.
+
+### Médicos: `/api/medicos`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `POST` | `/api/medicos` | Cadastra um médico |
+| `GET` | `/api/medicos?especialidadeId=` | Lista paginada, filtro opcional por especialidade |
+| `GET` | `/api/medicos/{id}` | Busca por id |
+| `PUT` | `/api/medicos/{id}` | Atualiza |
+| `PATCH` | `/api/medicos/{id}/inativar` | Inativa. O registro não é apagado |
+| `PATCH` | `/api/medicos/{id}/ativar` | Reativa |
+
+O CRM é único por UF, e o e-mail também é único. Um médico com agendamentos futuros (`AGENDADO` ou `CONFIRMADO`) não pode ser inativado (`409`); é preciso cancelá-los antes.
+
+### Convênios: `/api/convenios`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `POST` | `/api/convenios` | Cadastra um convênio |
+| `GET` | `/api/convenios?ativo=` | Lista paginada, filtro opcional por ativo/inativo |
+| `GET` | `/api/convenios/{id}` | Busca por id |
+| `PUT` | `/api/convenios/{id}` | Atualiza |
+| `PATCH` | `/api/convenios/{id}/inativar` | Inativa |
+| `PATCH` | `/api/convenios/{id}/ativar` | Reativa |
+
+Regras:
+
+- O nome e o registro ANS (6 dígitos) são únicos.
+- O fim da vigência não pode ser anterior ao início.
+- Os tipos aceitos são `INDIVIDUAL`, `EMPRESARIAL` e `COLETIVO_POR_ADESAO`.
+- A resposta traz o campo `vigente`, que indica se o convênio está ativo e dentro do período de vigência.
+
+### Pacientes: `/api/pacientes`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `POST` | `/api/pacientes` | Cadastra um paciente |
+| `GET` | `/api/pacientes?nome=` | Lista paginada, com busca parcial por nome |
+| `GET` | `/api/pacientes/{id}` | Busca por id. A resposta inclui a idade calculada |
+| `PUT` | `/api/pacientes/{id}` | Atualiza |
+| `PATCH` | `/api/pacientes/{id}/inativar` | Inativa |
+| `PATCH` | `/api/pacientes/{id}/ativar` | Reativa |
+
+Regras:
+
+- O CPF precisa ser válido e único. É aceito com ou sem pontuação e salvo só com os dígitos.
+- O convênio é opcional. Quando informado, o número da carteirinha passa a ser obrigatório e o convênio precisa estar vigente.
+- Um paciente com agendamentos futuros não pode ser inativado (`409`); é preciso cancelá-los antes.
+
+### Agendamentos: `/api/agendamentos`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `POST` | `/api/agendamentos` | Agenda um horário |
+| `GET` | `/api/agendamentos?medicoId=&pacienteId=&status=&data=` | Lista paginada com filtros opcionais. A `data` vai no formato `yyyy-MM-dd` |
+| `GET` | `/api/agendamentos/{id}` | Busca por id |
+| `PATCH` | `/api/agendamentos/{id}/confirmar` | Confirma um agendamento `AGENDADO` |
+| `PATCH` | `/api/agendamentos/{id}/cancelar` | Cancela. Corpo: `{ "motivo": "..." }` |
+| `PATCH` | `/api/agendamentos/{id}/falta` | Registra que o paciente faltou |
+
+Regras:
+
+- O horário começa em hora cheia (08:00, 09:00...), de segunda a sábado, entre 07:00 e 18:00.
+- O agendamento precisa ser feito com pelo menos **30 minutos** de antecedência.
+- O médico e o paciente precisam existir e estar ativos.
+- O médico ou o paciente não podem ter outro agendamento ativo no mesmo horário.
+- O cancelamento só é aceito com pelo menos **24 horas** de antecedência.
+- A falta só pode ser registrada depois do horário marcado.
+
+Fluxo de status:
+
+```
+AGENDADO ──confirmar──▶ CONFIRMADO
+   │                         │
+   ├──cancelar (≥ 24h antes)─┼──▶ CANCELADO
+   ├──falta (após o horário)─┼──▶ FALTOU
+   └──registrar consulta─────┴──▶ REALIZADO
+```
+
+### Consultas: `/api/consultas`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `POST` | `/api/consultas` | Registra o atendimento de um agendamento |
+| `GET` | `/api/consultas?pacienteId=&medicoId=` | Lista paginada, mais recentes primeiro |
+| `GET` | `/api/consultas/{id}` | Busca por id |
+
+Regras:
+
+- Cada agendamento tem no máximo uma consulta.
+- O agendamento precisa estar `AGENDADO` ou `CONFIRMADO`, e passa a `REALIZADO` quando a consulta é registrada.
+- A consulta só pode ser registrada a partir do dia do agendamento.
+- A queixa principal e o diagnóstico são obrigatórios.
+- Não existe `PUT` nem `DELETE`: o registro clínico é um documento legal e não pode ser alterado nem apagado.
+
+## Exemplo de uso
+
+Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos que a API devolver.
+
+```jsonc
+// 1. POST /api/especialidades
+{ "nome": "Cardiologia", "descricao": "Doenças do coração" }
+
+// 2. POST /api/medicos
+{ "nome": "Dra. Ana Souza", "crm": "123456", "crmUf": "SP",
+  "email": "ana.souza@exemplo.com", "telefone": "11999990000", "especialidadeId": 1 }
+
+// 3. POST /api/pacientes  (convenioId e numeroCarteirinha são opcionais)
+{ "nome": "João Silva", "cpf": "529.982.247-25", "dataNascimento": "1990-05-20",
+  "email": "joao@exemplo.com", "telefone": "11988887777" }
+
+// 4. POST /api/agendamentos
+{ "pacienteId": 1, "medicoId": 1, "dataHora": "2026-12-01T09:00:00", "observacao": "Primeira consulta" }
+
+// 5. POST /api/consultas  (a partir do dia do agendamento)
+{ "agendamentoId": 1, "queixaPrincipal": "Dor no peito ao fazer esforço",
+  "diagnostico": "Suspeita de angina estável", "prescricao": "AAS 100mg 1x ao dia",
+  "observacoes": "Retorno em 30 dias" }
+```
+
+## Respostas de erro
+
+Os erros seguem o formato **Problem Details** ([RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)):
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "Um ou mais campos são inválidos.",
+  "instance": "/api/pacientes",
+  "errors": { "cpf": "inválido" }
+}
+```
+
+| Status | Quando acontece |
+|---|---|
+| `400` | Campo do corpo ou parâmetro da URL inválido, ou ordenação (`sort`) por um campo que não existe. O detalhe vem em `errors` |
+| `400` | JSON malformado |
+| `404` | O recurso não existe |
+| `409` | Uma regra de negócio foi violada ou o dado já existe |
+
+Para valores de tipo errado, o campo `errors` explica o formato esperado:
+
+```jsonc
+// GET /api/agendamentos?status=XYZ
+"errors": { "status": "valor inválido; use um destes: [AGENDADO, CONFIRMADO, CANCELADO, REALIZADO, FALTOU]" }
+
+// POST /api/agendamentos com "dataHora": "01/12/2026 09:00"
+"errors": { "dataHora": "data e hora inválidas; use o formato yyyy-MM-ddTHH:mm:ss" }
+```
+
+## Roadmap
+
+- [ ] **Exames:** solicitados durante a consulta, com status e registro de resultado
+- [ ] **Prontuários:** dados clínicos do paciente (alergias, tipo sanguíneo...) e histórico de consultas e exames
+- [x] Tratamento de erros: ordenação inválida (`?sort=`) e parâmetros inválidos na URL
+- [x] Bloquear a inativação de médico ou paciente com agendamentos futuros
+- [ ] Testes de integração para todos os módulos (hoje cobrem Especialidades, tratamento de erros e inativação)
+- [ ] Autenticação e autorização (Spring Security + JWT)
+
+## Licença
+
+Distribuído sob a licença MIT. Veja [LICENSE](LICENSE).
