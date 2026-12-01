@@ -24,12 +24,14 @@ public class PacienteService {
     private final PacienteRepository repository;
     private final ConvenioRepository convenioRepository;
     private final AgendamentoRepository agendamentoRepository;
+    private final ProntuarioService prontuarioService;
 
     public PacienteService(PacienteRepository repository, ConvenioRepository convenioRepository,
-                           AgendamentoRepository agendamentoRepository) {
+                           AgendamentoRepository agendamentoRepository, ProntuarioService prontuarioService) {
         this.repository = repository;
         this.convenioRepository = convenioRepository;
         this.agendamentoRepository = agendamentoRepository;
+        this.prontuarioService = prontuarioService;
     }
 
     @Transactional
@@ -48,7 +50,9 @@ public class PacienteService {
         );
         aplicarConvenio(paciente, request);
 
-        return PacienteResponse.de(repository.save(paciente));
+        Paciente salvo = repository.save(paciente);
+        prontuarioService.abrirPara(salvo);
+        return PacienteResponse.de(salvo);
     }
 
     @Transactional(readOnly = true)

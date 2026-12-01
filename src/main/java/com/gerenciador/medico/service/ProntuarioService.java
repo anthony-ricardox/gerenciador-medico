@@ -41,6 +41,7 @@ public class ProntuarioService {
         prontuario.setMedicamentosEmUso(limpar(request.medicamentosEmUso()));
         prontuario.setObservacoes(limpar(request.observacoes()));
 
+        repository.flush();
         return ProntuarioResponse.de(prontuario);
     }
 

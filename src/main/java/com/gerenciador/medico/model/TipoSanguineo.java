@@ -4,7 +4,7 @@ public enum   TipoSanguineo {
     
     A_POSITIVO,
     A_NEGATIVO,
-    B_POSITOVO,
+    B_POSITIVO,
     B_NEGATIVO,
     AB_POSITIVO,
     AB_NEGATIVO,
