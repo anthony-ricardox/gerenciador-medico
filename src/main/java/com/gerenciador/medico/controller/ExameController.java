@@ -2,6 +2,7 @@ package com.gerenciador.medico.controller;
 
 import java.net.URI;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -51,7 +52,7 @@ public class ExameController {
             @RequestParam(required = false) Long pacienteId,
             @RequestParam(required = false) Long consultaId,
             @RequestParam(required = false) StatusExame status,
-            @PageableDefault(size = 10, sort = "solicitadoEm", direction = Sort.Direction.DESC) Pageable pageable) {
+            @ParameterObject @PageableDefault(size = 10, sort = "solicitadoEm", direction = Sort.Direction.DESC) Pageable pageable) {
         return service.listar(pacienteId, consultaId, status, pageable);
     }
 

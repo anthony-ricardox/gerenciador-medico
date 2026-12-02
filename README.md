@@ -163,6 +163,8 @@ As listagens paginadas aceitam `page`, `size` e `sort`, por exemplo `?page=0&siz
 }
 ```
 
+Os três são opcionais. Sem eles, a listagem devolve a primeira página com 10 itens. Para ver mais de uma vez, aumente o `size` (ex.: `?size=50`). O `totalElements` mostra quantos registros existem no total.
+
 ### Especialidades: `/api/especialidades`
 
 | Método | Caminho | Descrição |
@@ -441,6 +443,7 @@ Para valores de tipo errado, o campo `errors` explica o formato esperado:
 - [x] Proteção contra pedidos simultâneos (agendamentos e exames duplicados)
 - [x] Validações de telefone, UF do CRM e data de nascimento
 - [x] Dados de exemplo ao subir a API
+- [x] Paginação opcional no Swagger (`page`, `size` e `sort` sem campo `pageable` obrigatório)
 - [x] Testes de integração dos módulos, de concorrência e dos dados de exemplo
 - [ ] Autenticação e autorização (Spring Security + JWT)
 

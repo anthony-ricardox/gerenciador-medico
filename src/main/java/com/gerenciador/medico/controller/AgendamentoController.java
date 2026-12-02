@@ -3,6 +3,7 @@ package com.gerenciador.medico.controller;
 import java.net.URI;
 import java.time.LocalDate;
 
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -53,7 +54,7 @@ public class AgendamentoController {
             @RequestParam(required = false) Long pacienteId,
             @RequestParam(required = false) StatusAgendamento status,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate data,
-            @PageableDefault(size = 10, sort = "dataHora") Pageable pageable) {
+            @ParameterObject @PageableDefault(size = 10, sort = "dataHora") Pageable pageable) {
         return service.listar(medicoId, pacienteId, status, data, pageable);
     }
 
