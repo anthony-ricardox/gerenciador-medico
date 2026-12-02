@@ -21,6 +21,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import com.gerenciador.medico.dto.AgendamentoRequest;
 import com.gerenciador.medico.dto.AgendamentoResponse;
 import com.gerenciador.medico.dto.CancelamentoRequest;
+import com.gerenciador.medico.dto.ReagendamentoRequest;
 import com.gerenciador.medico.model.StatusAgendamento;
 import com.gerenciador.medico.service.AgendamentoService;
 
@@ -69,9 +70,16 @@ public class AgendamentoController {
 
     @PatchMapping("/{id}/cancelar")
     public ResponseEntity<Void> cancelar(@PathVariable Long id,
-                                         @RequestBody @Valid CancelamentoRequest request) {
+            @RequestBody @Valid CancelamentoRequest request) {
         service.cancelar(id, request.motivo());
         return ResponseEntity.noContent().build();
+    }
+
+    // devolve o agendamento com o novo horário (status volta para AGENDADO)
+    @PatchMapping("/{id}/reagendar")
+    public AgendamentoResponse reagendar(@PathVariable Long id,
+            @RequestBody @Valid ReagendamentoRequest request) {
+        return service.reagendar(id, request.dataHora());
     }
 
     @PatchMapping("/{id}/falta")

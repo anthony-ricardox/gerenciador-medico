@@ -30,7 +30,14 @@ public class ExameService {
     @Transactional
     public ExameResponse solicitar(ExameRequest request) {
         Long consultaId = request.consultaId();
-        Consulta consulta = consultaRepository.findById(consultaId)
+
+        // Trava a consulta (SELECT ... FOR UPDATE). Pedidos simultâneos para a mesma consulta
+        // entram em fila: o segundo só confere "já existe?" depois que o primeiro gravou.
+        // Sem a trava, 10 cliques ao mesmo tempo criavam 8 exames iguais.
+        // Importante: a trava tem que ser a PRIMEIRA leitura da transação (no MySQL, a "foto"
+        // dos dados é tirada na primeira leitura comum; se ela viesse antes, o "já existe?" não
+        // enxergaria o exame gravado pelo outro pedido).
+        Consulta consulta = consultaRepository.buscarComTrava(consultaId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Consulta não encontrada: " + consultaId));
 
         String nome = request.nome().trim();
@@ -56,16 +63,23 @@ public class ExameService {
 
     @Transactional
     public void registrarResultado(Long id, ResultadoExameRequest request) {
-        buscarEntidade(id).registrarResultado(request.resultado().trim(), request.dataRealizacao());
+        buscarParaAlterar(id).registrarResultado(request.resultado().trim(), request.dataRealizacao());
     }
 
     @Transactional
     public void cancelar(Long id, String motivo) {
-        buscarEntidade(id).cancelar(motivo.trim());
+        buscarParaAlterar(id).cancelar(motivo.trim());
     }
 
     private Exame buscarEntidade(Long id) {
         return repository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Exame não encontrado: " + id));
+    }
+
+    // Para mudar o status: trava o exame, assim "registrar resultado" e "cancelar" ao mesmo
+    // tempo não passam os dois (o segundo espera e vê que o status já mudou).
+    private Exame buscarParaAlterar(Long id) {
+        return repository.buscarComTrava(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Exame não encontrado: " + id));
     }
 

@@ -1,0 +1,10 @@
+{
+  "properties": [
+    {
+      "name": "app.dados-de-exemplo",
+      "type": "java.lang.Boolean",
+      "description": "Carrega dados de exemplo (médicos, pacientes, convênios...) ao subir a aplicação. Só carrega uma vez.",
+      "defaultValue": false
+    }
+  ]
+}

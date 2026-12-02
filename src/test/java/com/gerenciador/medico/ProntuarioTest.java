@@ -3,6 +3,7 @@ package com.gerenciador.medico;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -79,6 +80,39 @@ class ProntuarioTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.alergias").value("Dipirona"))
                 .andExpect(jsonPath("$.medicamentosEmUso").value("Losartana 50mg"));
+    }
+
+    @Test
+    void patchSoAlteraOsCamposEnviados() throws Exception {
+        mockMvc.perform(put("/api/pacientes/" + pacienteId + "/prontuario")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"tipoSanguineo":"B_POSITIVO","alergias":"Dipirona","medicamentosEmUso":"Losartana 50mg"}
+                                """))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/pacientes/" + pacienteId + "/prontuario")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"alergias\":\"Penicilina\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.alergias").value("Penicilina"))
+                .andExpect(jsonPath("$.tipoSanguineo").value("B_POSITIVO"))
+                .andExpect(jsonPath("$.medicamentosEmUso").value("Losartana 50mg"));
+    }
+
+    @Test
+    void patchComTextoVazioApagaSoAqueleCampo() throws Exception {
+        mockMvc.perform(put("/api/pacientes/" + pacienteId + "/prontuario")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"alergias\":\"Dipirona\",\"observacoes\":\"Paciente ansioso\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/pacientes/" + pacienteId + "/prontuario")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"observacoes\":\"\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.observacoes").value(nullValue()))
+                .andExpect(jsonPath("$.alergias").value("Dipirona"));
     }
 
     @Test

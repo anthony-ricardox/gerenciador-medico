@@ -79,6 +79,26 @@ Ao iniciar, o Flyway cria ou atualiza as tabelas automaticamente. A API fica dis
 
 Se aparecer `Port 8081 was already in use`, existe outra instância da API rodando. Encerre-a com `Ctrl + C` no terminal onde ela foi iniciada.
 
+### Dados de exemplo
+
+Na primeira vez que a API sobe, ela cadastra dados de exemplo para não começar vazia:
+
+| O quê | Quantidade |
+|---|---|
+| Especialidades | 5 (Clínica Geral, Cardiologia, Pediatria, Dermatologia, Ortopedia) |
+| Convênios | 5 (um deles, o Previna, já venceu) |
+| Médicos | 5, um por especialidade |
+| Pacientes | 6, de uma recém-nascida a um idoso; um é particular, sem convênio |
+| Prontuários | preenchidos para 4 pacientes |
+| Consultas | 3 já realizadas, com 4 exames (realizados, solicitado e cancelado) |
+| Agendamentos | 7 para os próximos dias (agendados, confirmados e um cancelado) e 1 falta |
+
+- Os dados passam pelas mesmas regras da API, porque são criados pelos services.
+- Eles são carregados **só uma vez**. Se a paciente Maria Oliveira já existe no banco, nada é refeito.
+- Especialidades e convênios com o mesmo nome são reaproveitados, não duplicados.
+- Para desligar, troque `app.dados-de-exemplo=true` para `false` no `application.properties`. Nos testes ele já fica desligado.
+- O código está em `config/DadosDeExemplo.java`.
+
 ## Testes
 
 ```powershell
@@ -87,17 +107,20 @@ Se aparecer `Port 8081 was already in use`, existe outra instância da API rodan
 
 Os testes usam um banco **H2 em memória** no modo MySQL, então não precisam de servidor de banco. Eles rodam **as mesmas migrations do Flyway** usadas em produção e validam o mapeamento das entidades (`ddl-auto=validate`). Um erro de SQL numa migration aparece nos testes antes de chegar ao banco compartilhado.
 
+O `ConcorrenciaTest` simula 10 cliques ao mesmo tempo, cada um na sua própria thread, e confere que só um pedido é aceito. Por isso ele grava de verdade no H2, sem `@Transactional`, e apaga no fim o que criou.
+
 ## Estrutura do projeto
 
 ```
 src/main/java/com/gerenciador/medico
-├── config/        configurações (serialização da paginação)
+├── config/        configurações (serialização da paginação) e dados de exemplo
 ├── controller/    endpoints REST
 ├── dto/           records de entrada (Request) e de saída (Response)
 ├── exception/     exceções de negócio e tratamento global de erros
 ├── model/         entidades JPA e enums
 ├── repository/    acesso a dados (Spring Data JPA)
-└── service/       regras de negócio e transações
+├── service/       regras de negócio e transações
+└── validation/    validações próprias (@DataDeNascimento, @Telefone)
 
 src/main/resources/db/migration   scripts do Flyway (V1__..., V2__...)
 src/test/resources                configuração dos testes (H2)
@@ -129,6 +152,8 @@ Regras para o time:
 
 Todas as rotas começam em `http://localhost:8081`.
 
+O telefone é opcional em médicos, pacientes e convênios. Quando informado, precisa ter de 8 a 13 dígitos e pode usar espaço, parênteses, hífen e `+`, por exemplo `(11) 98765-4321`.
+
 As listagens paginadas aceitam `page`, `size` e `sort`, por exemplo `?page=0&size=10&sort=nome,asc`. A resposta tem este formato:
 
 ```json
@@ -155,13 +180,17 @@ O nome é único e a comparação ignora maiúsculas e minúsculas.
 | Método | Caminho | Descrição |
 |---|---|---|
 | `POST` | `/api/medicos` | Cadastra um médico |
-| `GET` | `/api/medicos?especialidadeId=` | Lista paginada, filtro opcional por especialidade |
+| `GET` | `/api/medicos?especialidadeId=&ativo=` | Lista paginada, filtros opcionais por especialidade e por ativo/inativo |
 | `GET` | `/api/medicos/{id}` | Busca por id |
 | `PUT` | `/api/medicos/{id}` | Atualiza |
 | `PATCH` | `/api/medicos/{id}/inativar` | Inativa. O registro não é apagado |
 | `PATCH` | `/api/medicos/{id}/ativar` | Reativa |
 
-O CRM é único por UF, e o e-mail também é único. Um médico com agendamentos futuros (`AGENDADO` ou `CONFIRMADO`) não pode ser inativado (`409`); é preciso cancelá-los antes.
+Regras:
+
+- O CRM é único por UF, e o e-mail também é único.
+- A UF precisa ser a sigla de um estado brasileiro (`SP`, `RJ`, `MG`...). Minúsculas são aceitas e salvas em maiúsculas.
+- Um médico com agendamentos futuros (`AGENDADO` ou `CONFIRMADO`) não pode ser inativado (`409`); é preciso cancelá-los antes.
 
 ### Convênios: `/api/convenios`
 
@@ -177,7 +206,7 @@ O CRM é único por UF, e o e-mail também é único. Um médico com agendamento
 Regras:
 
 - O nome e o registro ANS (6 dígitos) são únicos.
-- O fim da vigência não pode ser anterior ao início.
+- O fim da vigência não pode ser anterior ao início (`400`).
 - Os tipos aceitos são `INDIVIDUAL`, `EMPRESARIAL` e `COLETIVO_POR_ADESAO`.
 - A resposta traz o campo `vigente`, que indica se o convênio está ativo e dentro do período de vigência.
 
@@ -186,7 +215,7 @@ Regras:
 | Método | Caminho | Descrição |
 |---|---|---|
 | `POST` | `/api/pacientes` | Cadastra um paciente |
-| `GET` | `/api/pacientes?nome=` | Lista paginada, com busca parcial por nome |
+| `GET` | `/api/pacientes?nome=&ativo=` | Lista paginada, com busca parcial por nome e filtro opcional por ativo/inativo |
 | `GET` | `/api/pacientes/{id}` | Busca por id. A resposta inclui a idade calculada |
 | `PUT` | `/api/pacientes/{id}` | Atualiza |
 | `PATCH` | `/api/pacientes/{id}/inativar` | Inativa |
@@ -195,7 +224,9 @@ Regras:
 Regras:
 
 - O CPF precisa ser válido e único. É aceito com ou sem pontuação e salvo só com os dígitos.
-- O convênio é opcional. Quando informado, o número da carteirinha passa a ser obrigatório e o convênio precisa estar vigente.
+- A data de nascimento pode ser hoje (recém-nascido), mas não pode estar no futuro nem ser de mais de 130 anos atrás.
+- O convênio é opcional. Convênio e número da carteirinha andam juntos: mandar só um dos dois devolve `400`.
+- Para **entrar** num convênio, ele precisa estar vigente (`409` se não estiver). Se o convênio vencer depois, o paciente continua vinculado e pode ser editado normalmente.
 - Um paciente com agendamentos futuros não pode ser inativado (`409`); é preciso cancelá-los antes.
 - Todo paciente ganha um prontuário vazio no momento do cadastro.
 
@@ -208,6 +239,7 @@ Regras:
 | `GET` | `/api/agendamentos/{id}` | Busca por id |
 | `PATCH` | `/api/agendamentos/{id}/confirmar` | Confirma um agendamento `AGENDADO` |
 | `PATCH` | `/api/agendamentos/{id}/cancelar` | Cancela. Corpo: `{ "motivo": "..." }` |
+| `PATCH` | `/api/agendamentos/{id}/reagendar` | Muda o horário. Corpo: `{ "dataHora": "..." }`. Devolve o agendamento atualizado |
 | `PATCH` | `/api/agendamentos/{id}/falta` | Registra que o paciente faltou |
 
 Regras:
@@ -216,14 +248,17 @@ Regras:
 - O agendamento precisa ser feito com pelo menos **30 minutos** de antecedência.
 - O médico e o paciente precisam existir e estar ativos.
 - O médico ou o paciente não podem ter outro agendamento ativo no mesmo horário.
-- O cancelamento só é aceito com pelo menos **24 horas** de antecedência.
+- O cancelamento e o reagendamento só são aceitos com pelo menos **24 horas** de antecedência.
+- O novo horário do reagendamento segue as mesmas regras de um agendamento novo. Depois de reagendado, o status volta para `AGENDADO` e precisa ser confirmado de novo.
 - A falta só pode ser registrada depois do horário marcado.
+- Pedidos simultâneos para o mesmo horário entram em fila (trava no banco com `SELECT ... FOR UPDATE`), então só um deles é aceito.
 
 Fluxo de status:
 
 ```
 AGENDADO ──confirmar──▶ CONFIRMADO
-   │                         │
+   │  ▲                      │
+   │  └──reagendar (≥ 24h)───┤
    ├──cancelar (≥ 24h antes)─┼──▶ CANCELADO
    ├──falta (após o horário)─┼──▶ FALTOU
    └──registrar consulta─────┴──▶ REALIZADO
@@ -258,7 +293,7 @@ Regras:
 Regras:
 
 - Todo exame pertence a uma consulta. O paciente e o médico solicitante vêm dela.
-- O mesmo exame não pode ser pedido duas vezes na mesma consulta enquanto aguarda resultado.
+- O mesmo exame não pode ser pedido duas vezes na mesma consulta enquanto aguarda resultado. Isso vale também para pedidos simultâneos (trava no banco).
 - Só exames `SOLICITADO` podem receber resultado ou ser cancelados.
 - A data de realização não pode estar no futuro nem ser anterior à data da solicitação.
 
@@ -272,7 +307,10 @@ SOLICITADO ──registrar resultado──▶ REALIZADO
 | Método | Caminho | Descrição |
 |---|---|---|
 | `GET` | `/api/pacientes/{id}/prontuario` | Ficha completa: dados clínicos e histórico de consultas com seus exames |
-| `PUT` | `/api/pacientes/{id}/prontuario` | Atualiza os dados clínicos e devolve a ficha completa |
+| `PUT` | `/api/pacientes/{id}/prontuario` | Substitui **todos** os dados clínicos. Campo que não vier fica vazio |
+| `PATCH` | `/api/pacientes/{id}/prontuario` | Altera **só os campos enviados**. Texto vazio (`""`) apaga aquele campo |
+
+As duas devolvem a ficha completa.
 
 Regras:
 
@@ -329,8 +367,11 @@ Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos qu
 { "nome": "João Silva", "cpf": "529.982.247-25", "dataNascimento": "1990-05-20",
   "email": "joao@exemplo.com", "telefone": "11988887777" }
 
-// 4. POST /api/agendamentos
-{ "pacienteId": 1, "medicoId": 1, "dataHora": "2026-12-01T09:00:00", "observacao": "Primeira consulta" }
+// 4. POST /api/agendamentos  (use uma data futura)
+{ "pacienteId": 1, "medicoId": 1, "dataHora": "2027-03-01T09:00:00", "observacao": "Primeira consulta" }
+
+// 4b. (opcional) PATCH /api/agendamentos/1/reagendar
+{ "dataHora": "2027-03-01T10:00:00" }
 
 // 5. POST /api/consultas  (a partir do dia do agendamento)
 { "agendamentoId": 1, "queixaPrincipal": "Dor no peito ao fazer esforço",
@@ -341,11 +382,14 @@ Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos qu
 { "consultaId": 1, "nome": "Eletrocardiograma", "observacao": "Urgente" }
 
 // 7. PATCH /api/exames/1/resultado
-{ "resultado": "Ritmo sinusal, sem alterações", "dataRealizacao": "2026-12-02" }
+{ "resultado": "Ritmo sinusal, sem alterações", "dataRealizacao": "2027-03-02" }
 
 // 8. PUT /api/pacientes/1/prontuario
 { "tipoSanguineo": "O_POSITIVO", "alergias": "Dipirona",
   "doencasCronicas": "Hipertensão", "medicamentosEmUso": "Losartana 50mg" }
+
+// 8b. (opcional) PATCH /api/pacientes/1/prontuario  (muda só as alergias)
+{ "alergias": "Dipirona, Penicilina" }
 
 // 9. GET /api/pacientes/1/prontuario  (sem corpo: devolve a ficha com o histórico)
 ```
@@ -367,10 +411,15 @@ Os erros seguem o formato **Problem Details** ([RFC 9457](https://www.rfc-editor
 
 | Status | Quando acontece |
 |---|---|
-| `400` | Campo do corpo ou parâmetro da URL inválido, ou ordenação (`sort`) por um campo que não existe. O detalhe vem em `errors` |
+| `400` | Campo do corpo ou parâmetro da URL inválido, campos incoerentes entre si (ex.: fim da vigência antes do início) ou ordenação (`sort`) por um campo que não existe. O detalhe vem em `errors` |
 | `400` | JSON malformado |
-| `404` | O recurso não existe |
+| `404` | O recurso ou a rota não existe |
+| `405` | A rota existe, mas não aceita esse método. O header `Allow` lista os métodos aceitos |
 | `409` | Uma regra de negócio foi violada ou o dado já existe |
+| `415` | O corpo não foi enviado como `application/json` |
+| `500` | Erro inesperado. O detalhe fica só no log do servidor |
+
+Todos os status acima usam o mesmo formato, inclusive os erros que o próprio Spring gera (`404` de rota, `405` e `415`).
 
 Para valores de tipo errado, o campo `errors` explica o formato esperado:
 
@@ -388,7 +437,11 @@ Para valores de tipo errado, o campo `errors` explica o formato esperado:
 - [x] **Prontuários:** dados clínicos do paciente (alergias, tipo sanguíneo...) e histórico de consultas e exames
 - [x] Tratamento de erros: ordenação inválida (`?sort=`) e parâmetros inválidos na URL
 - [x] Bloquear a inativação de médico ou paciente com agendamentos futuros
-- [ ] Testes de integração para todos os módulos (hoje cobrem Especialidades, Exames, Prontuários, tratamento de erros e inativação)
+- [x] Reagendamento e `PATCH` parcial do prontuário
+- [x] Proteção contra pedidos simultâneos (agendamentos e exames duplicados)
+- [x] Validações de telefone, UF do CRM e data de nascimento
+- [x] Dados de exemplo ao subir a API
+- [x] Testes de integração dos módulos, de concorrência e dos dados de exemplo
 - [ ] Autenticação e autorização (Spring Security + JWT)
 
 ## Licença

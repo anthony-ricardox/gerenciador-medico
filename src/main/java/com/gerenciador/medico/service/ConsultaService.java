@@ -30,7 +30,8 @@ public class ConsultaService {
     public ConsultaResponse registrar(ConsultaRequest request) {
         Long agendamentoId = request.agendamentoId();
 
-        Agendamento agendamento = agendamentoRepository.findById(agendamentoId)
+        // trava o agendamento: registrar a consulta e cancelar ao mesmo tempo não passam os dois
+        Agendamento agendamento = agendamentoRepository.buscarComTrava(agendamentoId)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado: " + agendamentoId));
 
         if (repository.existsByAgendamentoId(agendamentoId)) {

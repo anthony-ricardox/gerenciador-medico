@@ -3,6 +3,7 @@ package com.gerenciador.medico.dto;
 import java.time.LocalDate;
 
 import com.gerenciador.medico.model.TipoConvenio;
+import com.gerenciador.medico.validation.Telefone;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +24,7 @@ public record ConvenioRequest(
         TipoConvenio tipo,
 
         @Size(max = 20, message = "deve ter no máximo 20 caracteres")
+        @Telefone
         String telefone,
 
         @NotNull(message = "é obrigatório")

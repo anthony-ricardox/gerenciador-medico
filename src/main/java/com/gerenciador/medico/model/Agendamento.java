@@ -73,12 +73,33 @@ public class Agendamento {
 
     public void cancelar(String motivo) {
         exigirAtivo("cancelar");
-        if (LocalDateTime.now().plusHours(HORAS_MINIMAS_PARA_CANCELAR).isAfter(dataHora)) {
-            throw new RegraDeNegocioException(
-                    "O cancelamento precisa ser feito com pelo menos " + HORAS_MINIMAS_PARA_CANCELAR + " horas de antecedência");
-        }
+        exigirAntecedencia("O cancelamento");
         status = StatusAgendamento.CANCELADO;
         motivoCancelamento = motivo;
+    }
+
+    // Confere se dá para trocar o horário, sem mudar nada ainda.
+    // Segue a mesma regra do cancelamento (pelo menos 24h antes).
+    public void validarReagendamento(LocalDateTime novaDataHora) {
+        exigirAtivo("reagendar");
+        exigirAntecedencia("O reagendamento");
+        if (novaDataHora.equals(dataHora)) {
+            throw new RegraDeNegocioException("O novo horário é igual ao horário atual do agendamento");
+        }
+    }
+
+    // Muda o horário e volta para AGENDADO, porque o novo horário precisa ser confirmado de novo.
+    public void reagendar(LocalDateTime novaDataHora) {
+        validarReagendamento(novaDataHora);
+        dataHora = novaDataHora;
+        status = StatusAgendamento.AGENDADO;
+    }
+
+    private void exigirAntecedencia(String acao) {
+        if (LocalDateTime.now().plusHours(HORAS_MINIMAS_PARA_CANCELAR).isAfter(dataHora)) {
+            throw new RegraDeNegocioException(
+                    acao + " precisa ser feito com pelo menos " + HORAS_MINIMAS_PARA_CANCELAR + " horas de antecedência");
+        }
     }
         public void registrarRealizacao() {
         exigirAtivo("registrar consulta em");

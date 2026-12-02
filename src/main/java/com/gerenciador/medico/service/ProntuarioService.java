@@ -58,6 +58,32 @@ public class ProntuarioService {
         return montarResposta(prontuario);
     }
 
+    // PATCH: só altera os campos que vieram no JSON.
+    // Campo ausente (null) = não mexe. Texto vazio ("") = apaga aquele campo.
+    @Transactional
+    public ProntuarioResponse atualizarParcialmente(Long pacienteId, ProntuarioRequest request) {
+        Prontuario prontuario = buscarEntidade(pacienteId);
+
+        if (request.tipoSanguineo() != null) {
+            prontuario.setTipoSanguineo(request.tipoSanguineo());
+        }
+        if (request.alergias() != null) {
+            prontuario.setAlergias(limpar(request.alergias()));
+        }
+        if (request.doencasCronicas() != null) {
+            prontuario.setDoencasCronicas(limpar(request.doencasCronicas()));
+        }
+        if (request.medicamentosEmUso() != null) {
+            prontuario.setMedicamentosEmUso(limpar(request.medicamentosEmUso()));
+        }
+        if (request.observacoes() != null) {
+            prontuario.setObservacoes(limpar(request.observacoes()));
+        }
+
+        repository.flush();
+        return montarResposta(prontuario);
+    }
+
     // Junta os dados clínicos com o histórico. São sempre 2 consultas ao banco
     // (uma para as consultas, outra para os exames), não importa o tamanho do histórico.
     private ProntuarioResponse montarResposta(Prontuario prontuario) {

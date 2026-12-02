@@ -1,5 +1,7 @@
 package com.gerenciador.medico.dto;
 
+import com.gerenciador.medico.validation.Telefone;
+
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,8 +18,11 @@ public record MedicoRequest(
         @Pattern(regexp = "\\d{4,10}", message = "deve conter de 4 a 10 dígitos")
         String crm,
 
+        // só aceita as 27 siglas que existem (maiúsculas ou minúsculas; o service converte para maiúsculas)
         @NotBlank(message = "é obrigatório")
-        @Pattern(regexp = "[A-Za-z]{2}", message = "deve ser a sigla do estado com 2 letras")
+        @Pattern(regexp = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO",
+                flags = Pattern.Flag.CASE_INSENSITIVE,
+                message = "deve ser a sigla de um estado brasileiro (ex.: SP, RJ, MG)")
         String crmUf,
 
         @NotBlank(message = "é obrigatório")
@@ -26,6 +31,7 @@ public record MedicoRequest(
         String email,
 
         @Size(max = 20, message = "deve ter no máximo 20 caracteres")
+        @Telefone
         String telefone,
 
         @NotNull(message = "é obrigatório")

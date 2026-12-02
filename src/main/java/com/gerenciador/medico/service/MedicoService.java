@@ -53,7 +53,7 @@ public class MedicoService {
                 request.crm(),
                 crmUf,
                 email,
-                request.telefone(),
+                normalizarTexto(request.telefone()),
                 especialidade
         );
 
@@ -61,12 +61,9 @@ public class MedicoService {
     }
 
     @Transactional(readOnly = true)
-    public Page<MedicoResponse> listar(Long especialidadeId, Pageable pageable) {
-        Page<Medico> pagina = (especialidadeId == null)
-                ? repository.findAll(pageable)
-                : repository.findByEspecialidadeId(especialidadeId, pageable);
-
-        return pagina.map(MedicoResponse::de);
+    public Page<MedicoResponse> listar(Long especialidadeId, Boolean ativo, Pageable pageable) {
+        return repository.buscar(especialidadeId, ativo, pageable)
+                .map(MedicoResponse::de);
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +90,7 @@ public class MedicoService {
         medico.setCrm(request.crm());
         medico.setCrmUf(crmUf);
         medico.setEmail(email);
-        medico.setTelefone(request.telefone());
+        medico.setTelefone(normalizarTexto(request.telefone()));
         medico.setEspecialidade(buscarEspecialidade(request.especialidadeId()));
 
         return MedicoResponse.de(medico);
@@ -124,5 +121,12 @@ public class MedicoService {
     private Especialidade buscarEspecialidade(Long id) {
         return especialidadeRepository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Especialidade não encontrada: " + id));
+    }
+
+    private String normalizarTexto(String texto) {
+        if (texto == null || texto.isBlank()) {
+            return null;
+        }
+        return texto.trim();
     }
 }

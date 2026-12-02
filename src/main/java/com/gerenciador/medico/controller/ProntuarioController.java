@@ -1,6 +1,7 @@
 package com.gerenciador.medico.controller;
 
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -28,9 +29,17 @@ public class ProntuarioController {
         return service.buscarPorPaciente(pacienteId);
     }
 
+    // PUT substitui o prontuário inteiro: campo que não vier fica vazio
     @PutMapping
     public ProntuarioResponse atualizar(@PathVariable Long pacienteId,
                                         @RequestBody @Valid ProntuarioRequest request) {
         return service.atualizar(pacienteId, request);
+    }
+
+    // PATCH altera só os campos enviados (o resto fica como estava)
+    @PatchMapping
+    public ProntuarioResponse atualizarParcialmente(@PathVariable Long pacienteId,
+                                                    @RequestBody @Valid ProntuarioRequest request) {
+        return service.atualizarParcialmente(pacienteId, request);
     }
 }

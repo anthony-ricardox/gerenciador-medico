@@ -46,8 +46,9 @@ public class MedicoController {
     @GetMapping
     public Page<MedicoResponse> listar(
             @RequestParam(required = false) Long especialidadeId,
+            @RequestParam(required = false) Boolean ativo,
             @PageableDefault(size = 10, sort = "nome") Pageable pageable) {
-        return service.listar(especialidadeId, pageable);
+        return service.listar(especialidadeId, ativo, pageable);
     }
 
     @GetMapping("/{id}")

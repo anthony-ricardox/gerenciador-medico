@@ -45,22 +45,38 @@ public class AgendamentoService {
         LocalDateTime dataHora = request.dataHora();
         validarHorario(dataHora);
 
+        // As duas buscas travam as linhas (SELECT ... FOR UPDATE) até o fim da transação.
+        // Dois pedidos ao mesmo tempo para o mesmo paciente ou médico entram em fila, então
+        // o "horário livre?" abaixo sempre enxerga o que o pedido anterior gravou.
+        // A ordem é sempre paciente -> médico, para duas transações nunca esperarem uma pela outra.
         Paciente paciente = buscarPacienteAtivo(request.pacienteId());
         Medico medico = buscarMedicoAtivo(request.medicoId());
 
-        if (repository.existsByMedicoIdAndDataHoraAndStatusIn(
-                medico.getId(), dataHora, StatusAgendamento.ATIVOS)) {
-            throw new RegraDeNegocioException("O médico já possui um agendamento neste horário");
-        }
-        if (repository.existsByPacienteIdAndDataHoraAndStatusIn(
-                paciente.getId(), dataHora, StatusAgendamento.ATIVOS)) {
-            throw new RegraDeNegocioException("O paciente já possui um agendamento neste horário");
-        }
+        validarHorarioLivre(paciente, medico, dataHora);
 
         Agendamento agendamento = new Agendamento(
                 paciente, medico, dataHora, normalizarTexto(request.observacao()));
 
         return AgendamentoResponse.de(repository.save(agendamento));
+    }
+
+    @Transactional
+    public AgendamentoResponse reagendar(Long id, LocalDateTime novaDataHora) {
+        validarHorario(novaDataHora);
+
+        Agendamento agendamento = buscarParaAlterar(id);
+        // trava paciente e médico, igual ao criar
+        Paciente paciente = buscarPacienteAtivo(agendamento.getPaciente().getId());
+        Medico medico = buscarMedicoAtivo(agendamento.getMedico().getId());
+
+        // Confere tudo ANTES de mudar o agendamento. Se mudasse antes, o Hibernate gravaria
+        // o novo horário no banco antes do "horário livre?" (auto-flush), e a consulta
+        // encontraria o próprio agendamento.
+        agendamento.validarReagendamento(novaDataHora);
+        validarHorarioLivre(paciente, medico, novaDataHora);
+        agendamento.reagendar(novaDataHora);
+
+        return AgendamentoResponse.de(agendamento);
     }
 
     @Transactional(readOnly = true)
@@ -81,17 +97,28 @@ public class AgendamentoService {
 
     @Transactional
     public void confirmar(Long id) {
-        buscarEntidade(id).confirmar();
+        buscarParaAlterar(id).confirmar();
     }
 
     @Transactional
     public void cancelar(Long id, String motivo) {
-        buscarEntidade(id).cancelar(motivo.trim());
+        buscarParaAlterar(id).cancelar(motivo.trim());
     }
 
     @Transactional
     public void registrarFalta(Long id) {
-        buscarEntidade(id).registrarFalta();
+        buscarParaAlterar(id).registrarFalta();
+    }
+
+    private void validarHorarioLivre(Paciente paciente, Medico medico, LocalDateTime dataHora) {
+        if (repository.existsByMedicoIdAndDataHoraAndStatusIn(
+                medico.getId(), dataHora, StatusAgendamento.ATIVOS)) {
+            throw new RegraDeNegocioException("O médico já possui um agendamento neste horário");
+        }
+        if (repository.existsByPacienteIdAndDataHoraAndStatusIn(
+                paciente.getId(), dataHora, StatusAgendamento.ATIVOS)) {
+            throw new RegraDeNegocioException("O paciente já possui um agendamento neste horário");
+        }
     }
 
     private void validarHorario(LocalDateTime dataHora) {
@@ -112,7 +139,7 @@ public class AgendamentoService {
     }
 
     private Paciente buscarPacienteAtivo(Long id) {
-        Paciente paciente = pacienteRepository.findById(id)
+        Paciente paciente = pacienteRepository.buscarComTrava(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Paciente não encontrado: " + id));
         if (!paciente.isAtivo()) {
             throw new RegraDeNegocioException("O paciente " + paciente.getNome() + " está inativo");
@@ -121,7 +148,7 @@ public class AgendamentoService {
     }
 
     private Medico buscarMedicoAtivo(Long id) {
-        Medico medico = medicoRepository.findById(id)
+        Medico medico = medicoRepository.buscarComTrava(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Médico não encontrado: " + id));
         if (!medico.isAtivo()) {
             throw new RegraDeNegocioException("O médico " + medico.getNome() + " está inativo");
@@ -131,6 +158,13 @@ public class AgendamentoService {
 
     private Agendamento buscarEntidade(Long id) {
         return repository.findById(id)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado: " + id));
+    }
+
+    // Para mudar o status: trava o agendamento, assim duas mudanças ao mesmo tempo
+    // (ex.: cancelar e registrar falta) não passam as duas.
+    private Agendamento buscarParaAlterar(Long id) {
+        return repository.buscarComTrava(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado: " + id));
     }
 

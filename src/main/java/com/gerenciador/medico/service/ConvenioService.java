@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.gerenciador.medico.dto.ConvenioRequest;
 import com.gerenciador.medico.dto.ConvenioResponse;
+import com.gerenciador.medico.exception.DadosInvalidosException;
 import com.gerenciador.medico.exception.RecursoNaoEncontradoException;
 import com.gerenciador.medico.exception.RegraDeNegocioException;
 import com.gerenciador.medico.model.Convenio;
@@ -39,7 +40,7 @@ public class ConvenioService {
                 nome,
                 request.registroAns(),
                 request.tipo(),
-                request.telefone(),
+                normalizarTexto(request.telefone()),
                 request.inicioVigencia(),
                 request.fimVigencia()
         );
@@ -63,9 +64,9 @@ public class ConvenioService {
 
     @Transactional
     public ConvenioResponse atualizar(Long id, ConvenioRequest request) {
-        Convenio convenio = buscarEntidade(id);
-
         validarVigencia(request.inicioVigencia(), request.fimVigencia());
+
+        Convenio convenio = buscarEntidade(id);
 
         String nome = request.nome().trim();
         if (repository.existsByNomeIgnoreCaseAndIdNot(nome, id)) {
@@ -78,7 +79,7 @@ public class ConvenioService {
         convenio.setNome(nome);
         convenio.setRegistroAns(request.registroAns());
         convenio.setTipo(request.tipo());
-        convenio.setTelefone(request.telefone());
+        convenio.setTelefone(normalizarTexto(request.telefone()));
         convenio.setInicioVigencia(request.inicioVigencia());
         convenio.setFimVigencia(request.fimVigencia());
 
@@ -95,14 +96,22 @@ public class ConvenioService {
         buscarEntidade(id).setAtivo(true);
     }
 
+    // erro nos dados enviados (compara dois campos), então é 400 e não 409
     private void validarVigencia(LocalDate inicio, LocalDate fim) {
         if (fim != null && fim.isBefore(inicio)) {
-            throw new RegraDeNegocioException("A data final da vigência não pode ser anterior à data inicial");
+            throw new DadosInvalidosException("fimVigencia", "não pode ser anterior ao início da vigência");
         }
     }
 
     private Convenio buscarEntidade(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new RecursoNaoEncontradoException("Convênio não encontrado: " + id));
+    }
+
+    private String normalizarTexto(String texto) {
+        if (texto == null || texto.isBlank()) {
+            return null;
+        }
+        return texto.trim();
     }
 }
