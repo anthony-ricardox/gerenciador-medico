@@ -1,6 +1,6 @@
 # Gerenciador Médico
 
-API REST para a gestão de uma clínica médica: especialidades, médicos, convênios, pacientes, agendamentos, consultas e exames. Prontuários estão em desenvolvimento.
+API REST para a gestão de uma clínica médica: especialidades, médicos, convênios, pacientes, agendamentos, consultas, exames e prontuários.
 
 ## Status dos módulos
 
@@ -13,7 +13,7 @@ API REST para a gestão de uma clínica médica: especialidades, médicos, conv�
 | Agendamentos | ✅ Pronto |
 | Consultas | ✅ Pronto |
 | Exames | ✅ Pronto |
-| Prontuários | 🚧 Próxima etapa |
+| Prontuários | ✅ Pronto |
 
 ## Tecnologias
 
@@ -116,12 +116,13 @@ Quem cria e altera as tabelas é o **Flyway**. O Hibernate apenas confere se as 
 | V5 | `agendamento` |
 | V6 | `consulta` |
 | V7 | `exame` |
+| V8 | `prontuario` (e abre um prontuário vazio para cada paciente que já existia) |
 
 Regras para o time:
 
 1. Toda mudança de estrutura vira uma **nova** migration, com o nome `V<número>__descricao.sql`. São **dois** underscores; com um só, o Flyway ignora o arquivo.
 2. **Nunca edite uma migration que já rodou** no banco compartilhado. Para corrigir algo, crie uma migration nova.
-3. Combine o número da próxima versão antes de criá-la, para evitar duas `V8`.
+3. Combine o número da próxima versão antes de criá-la, para evitar duas `V9`.
 4. Rode `.\mvnw.cmd test` antes de subir a API. Os testes executam as migrations e pegam erros de SQL.
 
 ## Endpoints
@@ -196,6 +197,7 @@ Regras:
 - O CPF precisa ser válido e único. É aceito com ou sem pontuação e salvo só com os dígitos.
 - O convênio é opcional. Quando informado, o número da carteirinha passa a ser obrigatório e o convênio precisa estar vigente.
 - Um paciente com agendamentos futuros não pode ser inativado (`409`); é preciso cancelá-los antes.
+- Todo paciente ganha um prontuário vazio no momento do cadastro.
 
 ### Agendamentos: `/api/agendamentos`
 
@@ -265,6 +267,52 @@ SOLICITADO ──registrar resultado──▶ REALIZADO
      └──────────cancelar──────────▶ CANCELADO
 ```
 
+### Prontuários: `/api/pacientes/{id}/prontuario`
+
+| Método | Caminho | Descrição |
+|---|---|---|
+| `GET` | `/api/pacientes/{id}/prontuario` | Ficha completa: dados clínicos e histórico de consultas com seus exames |
+| `PUT` | `/api/pacientes/{id}/prontuario` | Atualiza os dados clínicos e devolve a ficha completa |
+
+Regras:
+
+- Cada paciente tem exatamente um prontuário, criado automaticamente no cadastro.
+- Os dados clínicos são opcionais: tipo sanguíneo, alergias, doenças crônicas, medicamentos em uso e observações.
+- Tipos sanguíneos aceitos: `A_POSITIVO`, `A_NEGATIVO`, `B_POSITIVO`, `B_NEGATIVO`, `AB_POSITIVO`, `AB_NEGATIVO`, `O_POSITIVO`, `O_NEGATIVO`.
+- O histórico não é editável. Ele é montado a partir das consultas e exames já registrados, com as consultas mais recentes primeiro.
+
+Exemplo de resposta do `GET`:
+
+```jsonc
+{
+  "id": 1,
+  "pacienteId": 1,
+  "pacienteNome": "João Silva",
+  "tipoSanguineo": "O_POSITIVO",
+  "alergias": "Dipirona",
+  "doencasCronicas": "Hipertensão",
+  "medicamentosEmUso": "Losartana 50mg",
+  "observacoes": null,
+  "criadoEm": "2026-12-01T10:00:00",
+  "atualizadoEm": "2026-12-01T10:05:00",
+  "historico": [
+    {
+      "consultaId": 1,
+      "dataHora": "2026-12-01T09:00:00",
+      "medicoNome": "Dra. Ana Souza",
+      "especialidade": "Cardiologia",
+      "queixaPrincipal": "Dor no peito ao fazer esforço",
+      "diagnostico": "Suspeita de angina estável",
+      "prescricao": "AAS 100mg 1x ao dia",
+      "exames": [
+        { "exameId": 1, "nome": "Eletrocardiograma", "status": "REALIZADO",
+          "resultado": "Ritmo sinusal, sem alterações", "dataRealizacao": "2026-12-02" }
+      ]
+    }
+  ]
+}
+```
+
 ## Exemplo de uso
 
 Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos que a API devolver.
@@ -294,6 +342,12 @@ Para fazer um atendimento completo, siga a ordem abaixo. Troque os `id` pelos qu
 
 // 7. PATCH /api/exames/1/resultado
 { "resultado": "Ritmo sinusal, sem alterações", "dataRealizacao": "2026-12-02" }
+
+// 8. PUT /api/pacientes/1/prontuario
+{ "tipoSanguineo": "O_POSITIVO", "alergias": "Dipirona",
+  "doencasCronicas": "Hipertensão", "medicamentosEmUso": "Losartana 50mg" }
+
+// 9. GET /api/pacientes/1/prontuario  (sem corpo: devolve a ficha com o histórico)
 ```
 
 ## Respostas de erro
@@ -331,10 +385,10 @@ Para valores de tipo errado, o campo `errors` explica o formato esperado:
 ## Roadmap
 
 - [x] **Exames:** solicitados durante a consulta, com status e registro de resultado
-- [ ] **Prontuários:** dados clínicos do paciente (alergias, tipo sanguíneo...) e histórico de consultas e exames
+- [x] **Prontuários:** dados clínicos do paciente (alergias, tipo sanguíneo...) e histórico de consultas e exames
 - [x] Tratamento de erros: ordenação inválida (`?sort=`) e parâmetros inválidos na URL
 - [x] Bloquear a inativação de médico ou paciente com agendamentos futuros
-- [ ] Testes de integração para todos os módulos (hoje cobrem Especialidades, Exames, tratamento de erros e inativação)
+- [ ] Testes de integração para todos os módulos (hoje cobrem Especialidades, Exames, Prontuários, tratamento de erros e inativação)
 - [ ] Autenticação e autorização (Spring Security + JWT)
 
 ## Licença

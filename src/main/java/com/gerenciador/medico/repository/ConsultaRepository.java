@@ -1,5 +1,7 @@
 package com.gerenciador.medico.repository;
 
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -23,4 +25,12 @@ public interface ConsultaRepository extends JpaRepository<Consulta, Long> {
     Page<Consulta> buscar(@Param("pacienteId") Long pacienteId,
             @Param("medicoId") Long medicoId,
             Pageable pageable);
+
+    @EntityGraph(attributePaths = { "agendamento", "agendamento.medico", "agendamento.medico.especialidade" })
+    @Query("""
+            select c from Consulta c
+            where c.agendamento.paciente.id = :pacienteId
+            order by c.agendamento.dataHora desc
+            """)
+    List<Consulta> buscarHistoricoDoPaciente(@Param("pacienteId") Long pacienteId);
 }

@@ -1,10 +1,18 @@
 package com.gerenciador.medico.service;
 
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 import com.gerenciador.medico.dto.ProntuarioRequest;
 import com.gerenciador.medico.dto.ProntuarioResponse;
 import com.gerenciador.medico.exception.RecursoNaoEncontradoException;
+import com.gerenciador.medico.model.Consulta;
+import com.gerenciador.medico.model.Exame;
 import com.gerenciador.medico.model.Paciente;
 import com.gerenciador.medico.model.Prontuario;
+import com.gerenciador.medico.repository.ConsultaRepository;
+import com.gerenciador.medico.repository.ExameRepository;
 import com.gerenciador.medico.repository.PacienteRepository;
 import com.gerenciador.medico.repository.ProntuarioRepository;
 import org.springframework.stereotype.Service;
@@ -15,10 +23,15 @@ public class ProntuarioService {
 
     private final ProntuarioRepository repository;
     private final PacienteRepository pacienteRepository;
+    private final ConsultaRepository consultaRepository;
+    private final ExameRepository exameRepository;
 
-    public ProntuarioService(ProntuarioRepository repository, PacienteRepository pacienteRepository) {
+    public ProntuarioService(ProntuarioRepository repository, PacienteRepository pacienteRepository,
+                             ConsultaRepository consultaRepository, ExameRepository exameRepository) {
         this.repository = repository;
         this.pacienteRepository = pacienteRepository;
+        this.consultaRepository = consultaRepository;
+        this.exameRepository = exameRepository;
     }
 
     @Transactional
@@ -28,7 +41,7 @@ public class ProntuarioService {
 
     @Transactional(readOnly = true)
     public ProntuarioResponse buscarPorPaciente(Long pacienteId) {
-        return ProntuarioResponse.de(buscarEntidade(pacienteId));
+        return montarResposta(buscarEntidade(pacienteId));
     }
 
     @Transactional
@@ -42,7 +55,19 @@ public class ProntuarioService {
         prontuario.setObservacoes(limpar(request.observacoes()));
 
         repository.flush();
-        return ProntuarioResponse.de(prontuario);
+        return montarResposta(prontuario);
+    }
+
+    // Junta os dados clínicos com o histórico. São sempre 2 consultas ao banco
+    // (uma para as consultas, outra para os exames), não importa o tamanho do histórico.
+    private ProntuarioResponse montarResposta(Prontuario prontuario) {
+        Long pacienteId = prontuario.getPaciente().getId();
+
+        List<Consulta> consultas = consultaRepository.buscarHistoricoDoPaciente(pacienteId);
+        Map<Long, List<Exame>> examesPorConsulta = exameRepository.buscarPorPaciente(pacienteId).stream()
+                .collect(Collectors.groupingBy(exame -> exame.getConsulta().getId()));
+
+        return ProntuarioResponse.de(prontuario, consultas, examesPorConsulta);
     }
 
     private Prontuario buscarEntidade(Long pacienteId) {

@@ -1,5 +1,7 @@
 package com.gerenciador.medico.repository;
 
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -26,4 +28,11 @@ public interface ExameRepository extends JpaRepository<Exame, Long> {
             @Param("consultaId") Long consultaId,
             @Param("status") StatusExame status,
             Pageable pageable);
+
+    @Query("""
+            select e from Exame e
+            where e.consulta.agendamento.paciente.id = :pacienteId
+            order by e.solicitadoEm
+            """)
+    List<Exame> buscarPorPaciente(@Param("pacienteId") Long pacienteId);
 }
